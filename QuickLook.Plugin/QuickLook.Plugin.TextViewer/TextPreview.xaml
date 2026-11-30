@@ -1,0 +1,29 @@
+<DockPanel x:Class="QuickLook.Plugin.TextViewer.TextPreview"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+           xmlns:local="clr-namespace:QuickLook.Plugin.TextViewer"
+           x:ClassModifier="internal">
+    <StackPanel DockPanel.Dock="Top"
+                Margin="0,2,6,2"
+                HorizontalAlignment="Right"
+                FlowDirection="LeftToRight"
+                Orientation="Horizontal">
+        <Button x:Name="DecreaseFontSizeButton"
+                AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                Click="DecreaseFontSize"
+                Content="A−"
+                Style="{DynamicResource CaptionTextButtonStyle}" />
+        <TextBlock x:Name="FontSizeLabel"
+                   MinWidth="26"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource WindowTextForeground}"
+                   Text="{Binding FontSize, ElementName=Editor, Mode=OneWay, StringFormat={}{0:0.##}}"
+                   TextAlignment="Center" />
+        <Button x:Name="IncreaseFontSizeButton"
+                AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                Click="IncreaseFontSize"
+                Content="A+"
+                Style="{DynamicResource CaptionTextButtonStyle}" />
+    </StackPanel>
+    <local:TextViewerPanel x:Name="Editor" />
+</DockPanel>

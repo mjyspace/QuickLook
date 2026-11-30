@@ -91,9 +91,10 @@ public partial class Plugin : IViewer, IMoreMenu
         }
         else
         {
-            _tvp = new TextViewerPanel();
+            var preview = new TextPreview();
+            _tvp = preview.Editor;
             _tvp.LoadFileAsync(path, context);
-            context.ViewerContent = _tvp;
+            context.ViewerContent = preview;
         }
         context.Title = Path.GetFileName(path);
     }

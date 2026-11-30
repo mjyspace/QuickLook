@@ -30,10 +30,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Encoding = System.Text.Encoding;
@@ -42,7 +44,13 @@ namespace QuickLook.Plugin.TextViewer;
 
 public partial class TextViewerPanel : TextEditor, IDisposable
 {
+    private const double MinimumFontSize = 1d;
+    private const double MaximumFontSize = 72d;
+    private const double DefaultFontSize = 14d;
+
     private bool _disposed;
+    private HwndSource _wheelSource;
+    private int _wheelRemainder;
 
     /// <summary>Maximum number of characters allowed on a single line before it is truncated.</summary>
     private const int MAX_LINE_LENGTH = 10000;
@@ -119,9 +127,9 @@ public partial class TextViewerPanel : TextEditor, IDisposable
         KeyDown += Viewer_KeyDown;
 
         PreviewMouseWheel += Viewer_MouseWheel;
+        PresentationSource.AddSourceChangedHandler(this, Viewer_SourceChanged);
 
-        // Read configured font size and validate it to avoid negative or unreasonable values
-        FontSize = Math.Max(1d, Math.Min(72d, SettingHelper.Get("FontSize", 14d, "QuickLook.Plugin.TextViewer")));
+        FontSize = ClampFontSize(SettingHelper.Get("FontSize", DefaultFontSize, "QuickLook.Plugin.TextViewer"));
         FontFamily = new FontFamily(
             SettingHelper.Get("FontFamily",
                 failsafe: TranslationHelper.Get("Editor_FontFamily",
@@ -138,6 +146,86 @@ public partial class TextViewerPanel : TextEditor, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        PresentationSource.RemoveSourceChangedHandler(this, Viewer_SourceChanged);
+        SetWheelSource(null);
+    }
+
+    private static double ClampFontSize(double size) =>
+        double.IsNaN(size) ? DefaultFontSize : Math.Max(MinimumFontSize, Math.Min(MaximumFontSize, size));
+
+    internal void ChangeFontSize(int steps)
+    {
+        double newSize = ClampFontSize(FontSize + steps * 2d);
+        if (_disposed || newSize == FontSize)
+            return;
+
+        FontSize = newSize;
+        try
+        {
+            SettingHelper.Set("FontSize", newSize, "QuickLook.Plugin.TextViewer");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not save the text preview font size: {0}", ex.Message);
+        }
+    }
+
+    private void Viewer_SourceChanged(object sender, SourceChangedEventArgs e) =>
+        SetWheelSource(e.NewSource as HwndSource);
+
+    private void SetWheelSource(HwndSource source)
+    {
+        if (_wheelSource == source)
+            return;
+
+        if (_wheelSource is { IsDisposed: false })
+            _wheelSource.RemoveHook(HandleMouseWheel);
+        _wheelSource = source;
+        _wheelRemainder = 0;
+        _wheelSource?.AddHook(HandleMouseWheel);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint WindowFromPoint(ScreenPoint point);
+
+    private nint HandleMouseWheel(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        const int WM_MOUSEWHEEL = 0x020A;
+        const int MK_CONTROL = 0x0008;
+        if (message != WM_MOUSEWHEEL)
+            return 0;
+
+        // The message carries Ctrl even when Explorer has keyboard focus.
+        long wheelData = wParam;
+        if ((wheelData & MK_CONTROL) == 0 || !IsVisible || _wheelSource?.RootVisual is not UIElement root)
+        {
+            _wheelRemainder = 0;
+            return 0;
+        }
+
+        long coordinates = lParam;
+        var point = new ScreenPoint { X = (short)coordinates, Y = (short)(coordinates >> 16) };
+        if (WindowFromPoint(point) != hwnd)
+            return 0;
+
+        var localPoint = root.PointFromScreen(new Point(point.X, point.Y));
+        var textView = TextArea.TextView;
+        if (root.InputHitTest(localPoint) is not Visual hit || (hit != textView && !textView.IsAncestorOf(hit)))
+            return 0;
+
+        handled = true;
+        _wheelRemainder += (short)(wheelData >> 16);
+        int steps = _wheelRemainder / Mouse.MouseWheelDeltaForOneLine;
+        _wheelRemainder %= Mouse.MouseWheelDeltaForOneLine;
+        ChangeFontSize(steps);
+        return 0;
     }
 
     private void Viewer_ManipulationInertiaStarting(object sender, ManipulationInertiaStartingEventArgs e)

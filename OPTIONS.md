@@ -352,9 +352,11 @@ QuickLook applies the gain to decoded audio before the normal volume slider. Boo
 ### `<FontSize>`
 - Default: 14.0
 - Type: `Double`
-- Description: Allow setting of font size used in the text viewer.
+- Range: 1–72
+- Use **A−** and **A+** above the text, or hold **Ctrl** and roll the mouse wheel over the text. Each step changes the font size by 2. The text viewer saves the size for subsequent previews and application restarts.
+- With Windows hover scrolling enabled, you can adjust the text size while File Explorer keeps keyboard focus. The setting applies to plain text, logs, and source code shown in the text viewer. RTF uses the document's own formatting.
 - Example:
-  - `<FontSize>13</FontSize>`
+  - `<FontSize>16</FontSize>`
 
 ## Notes
 
