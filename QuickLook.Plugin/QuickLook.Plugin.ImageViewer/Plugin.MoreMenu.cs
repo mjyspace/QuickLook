@@ -21,28 +21,34 @@ using QuickLook.Common.Helpers;
 using QuickLook.Common.Plugin.MoreMenu;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 
 namespace QuickLook.Plugin.ImageViewer;
 
 public sealed partial class Plugin
 {
+    internal static readonly string TranslationFile =
+        Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "Translations.config");
+
     public IEnumerable<IMenuItem> GetMenuItems()
     {
-        string translationFile = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Translations.config");
         string extension = Path.GetExtension(_currentPath).ToLower();
 
         if (_ip is not null)
         {
             yield return new MoreMenuItem()
             {
-                Header = TranslationHelper.Get("IV_FitWidth", translationFile),
+                Header = TranslationHelper.Get("IV_FitWidth", TranslationFile),
                 Command = new RelayCommand(() => _ip?.FitImageWidth()),
             };
             yield return new MoreMenuItem()
             {
-                Header = TranslationHelper.Get("IV_FitWhole", translationFile),
+                Header = TranslationHelper.Get("IV_FitWhole", TranslationFile),
                 Command = new RelayCommand(() => _ip?.FitWholeImage()),
+            };
+            yield return new MoreMenuItem()
+            {
+                Header = TranslationHelper.Get("IV_ResetRotation", TranslationFile),
+                Command = _ip.ResetRotationCommand,
             };
         }
 
@@ -52,7 +58,7 @@ public sealed partial class Plugin
             ".svg" => new MoreMenuItem()
             {
                 Icon = FontSymbols.Code,
-                Header = TranslationHelper.Get("MW_ReopenAsSourceCode", translationFile),
+                Header = TranslationHelper.Get("MW_ReopenAsSourceCode", TranslationFile),
                 Command = new RelayCommand(() => PluginHelper.InvokePluginPreview("QuickLook.Plugin.TextViewer", _currentPath)),
             },
             _ => null,

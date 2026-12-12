@@ -182,6 +182,10 @@ These keys are also stored in `QuickLook.config`.
 
 ## QuickLook.Plugin.ImageViewer.config options
 
+The arrows in the upper-right corner of the native image preview rotate the view by 90°. When the preview window has focus, press **R** to rotate clockwise or **Shift+R** to rotate counterclockwise. Use **More → Reset rotation** to return to the original display orientation, including any automatic EXIF correction.
+
+Each turn fits the whole image in the current window. If the new orientation qualifies for long-image reading, double-click the overview to read at full width. Rotation lasts only for the current preview and leaves the file, metadata, copied image and settings unchanged. Web-rendered previews such as the default SVG viewer use separate controls.
+
 ### `<LongImageMode>`
 - Default: `True`
 - Type: `Boolean`

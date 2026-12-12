@@ -19,7 +19,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace QuickLook.Plugin.ImageViewer;
@@ -74,7 +73,7 @@ public partial class ImagePanel
 
     private void OnImageSourceChanged(object sender, EventArgs e)
     {
-        var size = GetImageSourceSize();
+        var size = GetOrientedImageSize();
         if (!LongImageOptions.IsValidSize(size) || size == _lastImageSourceSize)
             return;
 
@@ -88,7 +87,7 @@ public partial class ImagePanel
                 viewPanel.VerticalOffset / (_lastImageSourceSize.Height * ZoomFactor));
         }
 
-        if (!_imageFitDecided || _imageReadingActive)
+        if (!_imageFitDecided || _imageReadingActive || !_imageUserZoomed)
             QueueImageFit();
     }
 
@@ -131,14 +130,11 @@ public partial class ImagePanel
         }), DispatcherPriority.ContextIdle);
     }
 
-    private Size GetImageSourceSize() => viewPanelImage?.Source is ImageSource source
-        ? new Size(source.Width, source.Height) : Size.Empty;
-
     private Size GetImageViewportSize() => new(viewPanel.ViewportWidth, viewPanel.ViewportHeight);
 
     private void RefreshImageFit()
     {
-        var source = GetImageSourceSize();
+        var source = GetOrientedImageSize();
         var viewport = GetImageViewportSize();
         if (!IsLoaded || !LongImageOptions.IsValidSize(source) || !LongImageOptions.IsValidSize(viewport))
             return;
@@ -179,9 +175,26 @@ public partial class ImagePanel
 
     internal void FitWholeImage() => SelectImageFit(ImageFitMode.Whole);
 
+    private void RefitAfterRotation()
+    {
+        // A landscape panorama can become a long reading image and vice versa.
+        // Start with the whole image, discarding anchors from the previous axes.
+        var source = GetOrientedImageSize();
+        _lastImageSourceSize = source;
+        _imageSourceAnchor = null;
+        _imageFitCenterY = null;
+        _imageFitDecided = true;
+        _imageUserZoomed = false;
+        _imageReadingActive = _longImageOptions.ShouldFitWidth(source,
+            new Size(viewPanel.ActualWidth, viewPanel.ActualHeight));
+        ZoomWithControlKey = _imageReadingActive;
+        _imageFitMode = ImageFitMode.Whole;
+        ApplyImageFit(ZoomFactor, true, default, false);
+    }
+
     private bool ToggleImageReadingFit(Point imagePoint)
     {
-        var source = GetImageSourceSize();
+        var source = GetOrientedImageSize();
         if (!_imageReadingActive || _imageReadingDisposed || !LongImageOptions.IsValidSize(source))
             return false;
 
@@ -190,7 +203,7 @@ public partial class ImagePanel
             // Image coordinates already exclude the overview's centered margins.
             // Keep a relative position so a late full-resolution decode can still
             // put the selected content in the middle of the reading viewport.
-            var centerY = Math.Max(0, Math.Min(1, imagePoint.Y / source.Height));
+            var centerY = Math.Max(0, Math.Min(1, GetOrientedRow(imagePoint, source.Height) / source.Height));
             SelectImageFit(ImageFitMode.Width, centerY);
         }
         else
@@ -224,7 +237,7 @@ public partial class ImagePanel
         _imageSourceAnchor = null;
         _imageFitCenterY = null;
         ApplyImageFit(factor, false, default, true);
-        _lastImageSourceSize = GetImageSourceSize();
+        _lastImageSourceSize = GetOrientedImageSize();
         if (!suppressEvent)
             FireZoomChangedEvent();
     }
@@ -236,7 +249,7 @@ public partial class ImagePanel
     private void ApplyImageFit(double factor, bool resetToTop, Point anchor, bool useMouseAnchor,
         double? centerY = null)
     {
-        var source = GetImageSourceSize();
+        var source = GetOrientedImageSize();
         if (!LongImageOptions.IsValidSize(source) || _applyingImageFit)
             return;
 
@@ -245,8 +258,8 @@ public partial class ImagePanel
         _applyingImageFit = true;
         try
         {
-            // Use our explicit mode, rather than the shared control's fit flag.
-            ZoomToFit = false;
+            // Ordinary images continue following window resizes after rotation.
+            ZoomToFit = !_imageReadingActive;
             viewPanel.HorizontalScrollBarVisibility = _imageFitMode == ImageFitMode.Width
                 ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             viewPanelImage.HorizontalAlignment = HorizontalAlignment.Center;
@@ -278,7 +291,7 @@ public partial class ImagePanel
 
                 ZoomToFitFactor = _imageFitMode == ImageFitMode.Whole ? wholeFactor : widthFactor;
                 ZoomFactor = factor;
-                viewPanelImage.LayoutTransform = new ScaleTransform(factor, factor);
+                viewPanelImage.LayoutTransform = CreateImageTransform(factor);
                 viewPanel.ScrollToHorizontalOffset(0);
                 viewPanel.ScrollToVerticalOffset(0);
                 UpdateLayout();

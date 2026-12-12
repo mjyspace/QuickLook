@@ -506,6 +506,7 @@ Step 5️⃣  🎉 Magic happens!
 |-----|--------|
 | <kbd>Wheel</kbd> | Zoom ordinary images; scroll in long-image reading mode |
 | <kbd>Ctrl</kbd>+<kbd>Wheel</kbd> | Adjust the font size over a text preview, or zoom PDFs and images in long-image reading mode |
+| <kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd> | Rotate the focused image preview 90° clockwise / counterclockwise. The top-right arrows also work without keyboard shortcuts. |
 | Double-click image | In long-image reading mode, toggle whole-image overview and width-fit reading; double-click a position in the overview to center it vertically when zooming in |
 | <kbd>L-Click Drag</kbd> | Rotate 3D |
 | <kbd>M-Click Drag</kbd> | Pan 3D |

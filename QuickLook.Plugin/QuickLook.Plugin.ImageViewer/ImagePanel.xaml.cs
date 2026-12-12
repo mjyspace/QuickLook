@@ -121,6 +121,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         ShowMeta();
         Theme = ContextObject.Theme;
         InitializeImageReading(longImageOptions);
+        InitializeImageRotation();
     }
 
     public bool ZoomWithControlKey
@@ -320,6 +321,8 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
     public void Dispose()
     {
+        if (ContextObject?.Source is Window window)
+            window.PreviewKeyDown -= OnRotationKeyDown;
         DisposeImageReading();
         viewPanelImage?.Dispose();
         viewPanelImage = null;
@@ -562,16 +565,14 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
     private void UpdateZoomToFitFactor()
     {
-        if (viewPanelImage?.Source == null)
+        var size = GetOrientedImageSize();
+        if (!LongImageOptions.IsValidSize(size))
         {
             ZoomToFitFactor = 1d;
             return;
         }
 
-        var factor = Math.Min(viewPanel.ActualWidth / viewPanelImage.Source.Width,
-            viewPanel.ActualHeight / viewPanelImage.Source.Height);
-
-        ZoomToFitFactor = factor;
+        ZoomToFitFactor = Math.Min(viewPanel.ActualWidth / size.Width, viewPanel.ActualHeight / size.Height);
     }
 
     public void ResetZoom()
@@ -598,8 +599,11 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             return;
         }
 
-        // pause when fit width
-        if (ZoomFactor < ZoomToFitFactor && factor > ZoomToFitFactor
+        // A refit after a quarter turn can cross 100% in either direction.
+        // Only snap to intermediate zoom levels during interactive zooming.
+        if (isToFit && _longImageOptions != null)
+            ZoomToFit = true;
+        else if (ZoomFactor < ZoomToFitFactor && factor > ZoomToFitFactor
             || ZoomFactor > ZoomToFitFactor && factor < ZoomToFitFactor)
         {
             factor = ZoomToFitFactor;
@@ -617,7 +621,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
                 ZoomToFit = false;
         }
 
-        factor = Math.Max(factor, MinZoomFactor);
+        var minimum = _longImageOptions != null && ZoomToFitFactor > 0
+            ? Math.Min(MinZoomFactor, ZoomToFitFactor) : MinZoomFactor;
+        factor = Math.Max(factor, minimum);
         factor = Math.Min(factor, MaxZoomFactor);
 
         ZoomFactor = factor;
@@ -626,7 +632,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             ? new Point(viewPanelImage.Source.Width / 2, viewPanelImage.Source.Height / 2)
             : Mouse.GetPosition(viewPanelImage);
 
-        viewPanelImage.LayoutTransform = new ScaleTransform(factor, factor);
+        viewPanelImage.LayoutTransform = CreateImageTransform(factor);
 
         viewPanel.InvalidateMeasure();
 

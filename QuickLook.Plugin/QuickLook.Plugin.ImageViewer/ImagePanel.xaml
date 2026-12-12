@@ -96,6 +96,27 @@
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Orientation="Horizontal">
+            <Button x:Name="buttonRotateLeft"
+                    Width="24"
+                    Height="24"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                    Content="&#xE7AD;"
+                    RenderTransformOrigin="0.5,0.5"
+                    Style="{StaticResource CaptionButtonStyle}"
+                    Visibility="Collapsed">
+                <Button.RenderTransform>
+                    <ScaleTransform ScaleX="-1" />
+                </Button.RenderTransform>
+            </Button>
+            <Button x:Name="buttonRotateRight"
+                    Width="24"
+                    Height="24"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                    Content="&#xE7AD;"
+                    Style="{StaticResource CaptionButtonStyle}"
+                    Visibility="Collapsed" />
             <Button x:Name="buttonCopy"
                     Width="24"
                     Height="24"
