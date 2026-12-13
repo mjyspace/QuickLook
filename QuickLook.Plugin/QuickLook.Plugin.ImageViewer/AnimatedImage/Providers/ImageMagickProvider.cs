@@ -45,32 +45,34 @@ internal class ImageMagickProvider : AnimationProvider
         var fullSize = Meta.GetSize();
         var orientation = Meta.GetOrientation();
 
-        return new Task<BitmapSource>(() =>
+        return new Task<BitmapSource>(() => LoadEmbeddedThumbnail(fullSize, orientation));
+    }
+
+    protected BitmapSource LoadEmbeddedThumbnail(Size fullSize, Orientation orientation)
+    {
+        try
         {
-            try
-            {
-                using var buffer = new MemoryStream(Meta.GetThumbnail());
-                if (buffer.Length == 0)
-                    return null;
-
-                var img = new BitmapImage();
-                img.BeginInit();
-                img.StreamSource = buffer;
-                img.CacheOption = BitmapCacheOption.OnLoad;
-                img.EndInit();
-
-                var transformed = RotateAndScaleThumbnail(img, orientation, fullSize);
-
-                ImageHelper.DpiHack(transformed);
-                transformed.Freeze();
-                return transformed;
-            }
-            catch (Exception e)
-            {
-                ProcessHelper.WriteLog(e.ToString());
+            using var buffer = new MemoryStream(Meta.GetThumbnail());
+            if (buffer.Length == 0)
                 return null;
-            }
-        });
+
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.StreamSource = buffer;
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.EndInit();
+
+            var transformed = RotateAndScaleThumbnail(img, orientation, fullSize);
+
+            ImageHelper.DpiHack(transformed);
+            transformed.Freeze();
+            return transformed;
+        }
+        catch (Exception e)
+        {
+            ProcessHelper.WriteLog(e.ToString());
+            return null;
+        }
     }
 
     public override Task<BitmapSource> GetRenderedFrame(int index)

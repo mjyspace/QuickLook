@@ -19,32 +19,36 @@ using QuickLook.Common.Helpers;
 using QuickLook.Common.Plugin;
 using QuickLook.Plugin.ImageViewer.Helpers;
 using System;
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 namespace QuickLook.Plugin.ImageViewer.AnimatedImage.Providers;
 
-internal class NativeProvider : AnimationProvider
+internal class NativeProvider : ImageMagickProvider
 {
+    private const int WinCodecErrBadMetadataHeader = unchecked((int)0x88982F63);
+    private const int WinCodecErrStreamRead = unchecked((int)0x88982F72);
+    private bool _useImageMagickForFrame;
+
     public NativeProvider(Uri path, MetaProvider meta, ContextObject contextObject) : base(path, meta, contextObject)
     {
-        Animator = new Int32AnimationUsingKeyFrames();
-        Animator.KeyFrames.Add(new DiscreteInt32KeyFrame(0,
-            KeyTime.FromTimeSpan(TimeSpan.Zero)));
+    }
+
+    private static bool ShouldUseImageMagick(Exception error)
+    {
+        // WPF wraps WIC errors from XMP or color context parsing (#1671) in different exceptions.
+        return error.GetBaseException().HResult is WinCodecErrBadMetadataHeader or WinCodecErrStreamRead;
     }
 
     public override Task<BitmapSource> GetThumbnail(Size renderSize)
     {
         var fullSize = Meta.GetSize();
         var decodeWidth =
-            (int)Math.Round(Math.Min(Meta.GetSize().Width, Math.Max(1d, Math.Floor(renderSize.Width))));
+            (int)Math.Round(Math.Min(fullSize.Width, Math.Max(1d, Math.Floor(renderSize.Width))));
         var decodeHeight =
-            (int)Math.Round(Math.Min(Meta.GetSize().Height, Math.Max(1d, Math.Floor(renderSize.Height))));
+            (int)Math.Round(Math.Min(fullSize.Height, Math.Max(1d, Math.Floor(renderSize.Height))));
         var orientation = Meta.GetOrientation();
         var rotate = ShouldRotate(orientation);
 
@@ -75,24 +79,11 @@ internal class NativeProvider : AnimationProvider
 
                 return rotated;
             }
-            // System.IO.IOException: Cannot read from the stream.
-            // Inner Exception: COMException(0x88982F72): Failed to read from the stream.
-            catch (IOException ioe) when (ioe.InnerException is COMException come)
+            catch (Exception e) when (ShouldUseImageMagick(e))
             {
-                // https://github.com/QL-Win/QuickLook/issues/1671
-                // This error is caused by unsupported ColorContexts in Windows
-                // Although can avoid color problems through `CreateOptions = BitmapCreateOptions.IgnoreColorProfile`
-                // But it may cause color casts, so fallback to ImageMagick
-                if (come.Message.Contains("0x88982F72"))
-                {
-                    var fallbackProvidor = new ImageMagickProvider(Path, Meta, ContextObject);
-                    var task = fallbackProvidor.GetThumbnail(renderSize);
-
-                    task.Start();
-                    return task.Result;
-                }
-                ProcessHelper.WriteLog(ioe.ToString());
-                return null;
+                // Avoid parsing the same metadata again even if there is no embedded thumbnail.
+                _useImageMagickForFrame = true;
+                return LoadEmbeddedThumbnail(fullSize, orientation);
             }
             catch (Exception e)
             {
@@ -104,6 +95,9 @@ internal class NativeProvider : AnimationProvider
 
     public override Task<BitmapSource> GetRenderedFrame(int index)
     {
+        if (_useImageMagickForFrame)
+            return base.GetRenderedFrame(index);
+
         var fullSize = Meta.GetSize();
         var rotate = ShouldRotate(Meta.GetOrientation());
 
@@ -127,24 +121,9 @@ internal class NativeProvider : AnimationProvider
 
                 return img2;
             }
-            // System.IO.IOException: Cannot read from the stream.
-            // Inner Exception: COMException(0x88982F72): Failed to read from the stream.
-            catch (IOException ioe) when (ioe.InnerException is COMException come)
+            catch (Exception e) when (ShouldUseImageMagick(e))
             {
-                // https://github.com/QL-Win/QuickLook/issues/1671
-                // This error is caused by unsupported ColorContexts in Windows
-                // Although can avoid color problems through `CreateOptions = BitmapCreateOptions.IgnoreColorProfile`
-                // But it may cause color casts, so fallback to ImageMagick
-                if (come.Message.Contains("0x88982F72"))
-                {
-                    var fallbackProvidor = new ImageMagickProvider(Path, Meta, ContextObject);
-                    var task = fallbackProvidor.GetRenderedFrame(index);
-
-                    task.Start();
-                    return task.Result;
-                }
-                ProcessHelper.WriteLog(ioe.ToString());
-                return null;
+                return base.GetRenderedFrame();
             }
             catch (Exception e)
             {
@@ -188,9 +167,5 @@ internal class NativeProvider : AnimationProvider
             Orientation.LeftBottom => new TransformedBitmap(image, new RotateTransform(270)),
             _ => image,
         };
-    }
-
-    public override void Dispose()
-    {
     }
 }
