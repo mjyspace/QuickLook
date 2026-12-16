@@ -70,8 +70,7 @@ public partial class ViewerPanel : UserControl, IDisposable, INotifyPropertyChan
         mediaElement.MediaUriPlayer.LAVFilterDirectory =
             IntPtr.Size == 8 ? @"LAVFilters-x64\" : @"LAVFilters-x86\";
 
-        //ShowViedoControlContainer(null, null);
-        viewerPanel.PreviewMouseMove += ShowViedoControlContainer;
+        PreviewMouseMove += (_, _) => ShowVideoControls();
 
         mediaElement.MediaUriPlayer.PlayerStateChanged += PlayerStateChanged;
         mediaElement.MediaOpened += MediaOpened;
@@ -119,6 +118,13 @@ public partial class ViewerPanel : UserControl, IDisposable, INotifyPropertyChan
         };
 
         PreviewMouseWheel += (_, e) => ChangeVolume(e.Delta / 120d * 0.04d);
+
+        // The progress slider is not focusable. Listen only on this preview window.
+        if (_context.Source is Window window)
+        {
+            window.Activated += OnWindowActivated;
+            window.PreviewKeyDown += OnSeekKeyDown;
+        }
     }
 
     private partial void LoadAndInsertGlassLayer();
@@ -183,6 +189,11 @@ public partial class ViewerPanel : UserControl, IDisposable, INotifyPropertyChan
     {
         if (_previewLifetime.IsCancellationRequested) return;
         _previewLifetime.Cancel();
+        if (_context.Source is Window window)
+        {
+            window.Activated -= OnWindowActivated;
+            window.PreviewKeyDown -= OnSeekKeyDown;
+        }
         mediaElement.MediaUriPlayer.MediaOpened -= PrepareGraphLoudness;
 
         // old plugin use an int-typed "Volume" config key ranged from 0 to 100. Let's use a new one here.
@@ -229,8 +240,8 @@ public partial class ViewerPanel : UserControl, IDisposable, INotifyPropertyChan
             return;
 
         HasVideo = mediaElement.HasVideo;
-
         _context.IsBusy = _waitingForLoudness;
+        EnsureVideoKeyboardFocus();
     }
 
     private void MediaFailed(object sender, MediaFailedEventArgs e)
@@ -268,7 +279,34 @@ public partial class ViewerPanel : UserControl, IDisposable, INotifyPropertyChan
         }
     }
 
-    private void ShowViedoControlContainer(object sender, MouseEventArgs e)
+    private void OnWindowActivated(object sender, EventArgs e) => EnsureVideoKeyboardFocus();
+
+    private void EnsureVideoKeyboardFocus()
+    {
+        // The host clears keyboard focus between previews and disables WPF focus restoration.
+        // Activation can happen before or after the video opens.
+        if (HasVideo && _context.Source is Window { IsActive: true, IsKeyboardFocusWithin: false } window)
+            window.Focus();
+    }
+
+    private void OnSeekKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right) || Keyboard.Modifiers != ModifierKeys.None ||
+            sender is not Window { IsActive: true } || !IsVisible || !HasVideo || sliderProgress.IsMouseCaptureWithin)
+            return;
+
+        var duration = mediaElement.MediaDuration;
+        if (duration <= 0 || mediaElement.CurrentPositionFormat != MediaPositionFormat.MediaTime)
+            return;
+
+        const long step = 5 * TimeSpan.TicksPerSecond;
+        var offset = e.Key == Key.Left ? -step : step;
+        mediaElement.MediaPosition = Math.Max(0, Math.Min(duration, mediaElement.MediaPosition + offset));
+        e.Handled = true;
+        ShowVideoControls();
+    }
+
+    private void ShowVideoControls()
     {
         var show = (Storyboard)videoControlContainer.FindResource("ShowControlStoryboard");
         if (videoControlContainer.Opacity == 0d || videoControlContainer.Opacity == 1d)

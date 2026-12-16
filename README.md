@@ -492,7 +492,8 @@ Step 5️⃣  🎉 Magic happens!
 
 | Key | Action |
 |-----|--------|
-| <kbd>←</kbd> <kbd>→</kbd> | Navigate files |
+| <kbd>←</kbd> <kbd>→</kbd> | Navigate files while File Explorer has focus |
+| <kbd>←</kbd> / <kbd>→</kbd> | Skip back / forward 5 seconds when the video preview has focus |
 | <kbd>Mouse Click</kbd> | Select file |
 | <kbd>Page Up</kbd> <kbd>Down</kbd> | Scroll content |
 | <kbd>Home</kbd> <kbd>End</kbd> | Jump to start/end |
